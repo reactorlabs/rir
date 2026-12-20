@@ -4531,7 +4531,7 @@ void LowerFunctionLLVM::compile() {
                 assert(Rep::Of(i) == Rep::i32);
                 auto is = Is::Cast(i);
                 auto arg = i->arg(0).val();
-                llvm::Value* res;
+                llvm::Value* res = nullptr;
                 if (Rep::Of(arg) == Rep::SEXP) {
                     auto argNative = loadSxp(arg);
                     switch (is->typecheck) {
