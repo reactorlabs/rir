@@ -321,9 +321,14 @@ bool Rir2Pir::compileBC(const BC& bc, Opcode* pos, Opcode* nextPos,
         push(insert(new ColonCastLhs(pop(), srcIdx)));
         break;
 
-    case Opcode::colon_cast_rhs_:
-        push(insert(new ColonCastRhs(at(1), pop(), srcIdx)));
+    case Opcode::colon_cast_rhs_: {
+        // In C++, the order of evaluation of function arguments is not
+        // specified. Thus, get rhs and newLhs in two statements.
+        auto rhs = pop();
+        auto newLhs = top();
+        push(insert(new ColonCastRhs(newLhs, rhs, srcIdx)));
         break;
+    }
 
     case Opcode::ldfun_: {
         // Speculative inlining is too important, so let's ensure we have a cp
