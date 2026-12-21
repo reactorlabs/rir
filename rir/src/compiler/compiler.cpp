@@ -148,6 +148,18 @@ void Compiler::compileClosure(Closure* closure, rir::Function* optFunction,
 
     auto version = closure->declareVersion(ctx, root, optFunction);
 
+    using cl = std::chrono::steady_clock;
+
+    auto begin_reconstruct = cl::now();
+    typeFeedback->reconstructFeedback();
+    auto end_reconstruct = cl::now();
+
+    auto time = end_reconstruct - begin_reconstruct;
+    std::cerr
+        << "RECONSTRUCTION: "
+        << std::chrono::duration_cast<std::chrono::nanoseconds>(time).count()
+        << "ns\n";
+
     REC_HOOK(recording::addCompilationSC(version, typeFeedback));
 
     Builder builder(version, closure->closureEnv());
