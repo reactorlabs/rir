@@ -56,8 +56,9 @@ void context_init() {
     getterPlaceholderSym = Rf_install("*.placeholder.getter.*");
     quoteSym = Rf_install("quote");
 
-    // auto pir = getenv("PIR_ENABLE");
-    char pir[] = "off";
+    auto pir = getenv("PIR_ENABLE");
+    if (!pir)
+        pir = const_cast<char*>("off");
 
     c->closureCompiler = [](SEXP closure, SEXP name) {
         return associate_name(rirCompile(closure, R_NilValue), name);
