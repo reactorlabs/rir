@@ -4,6 +4,7 @@
 #include "R/Symbols.h"
 #include "R/r.h"
 #include "Rinternals.h"
+#include "bc/Ablation.h"
 #include "bc/BC.h"
 #include "bc/CodeStream.h"
 #include "bc/CodeVerifier.h"
@@ -19,6 +20,7 @@
 #include "simple_instruction_list.h"
 #include "utils/Pool.h"
 
+#include <iostream>
 #include <set>
 #include <stack>
 
@@ -468,6 +470,11 @@ class CompilerContext {
     }
 
     void setTypeFeedbackParents(TypeFeedback& tf) {
+        // Without parents there are no inner nodes and nothing publishes, so
+        // every record keeps its plain opcode and needs no scratch space.
+        if (!Ablation::config.innerNodes)
+            parents.clear();
+
         // Which Code each recorded slot is emitted in: an inner node's operand
         // positions live in the scratch array of its own Code's activations.
         // An expression tree never crosses a Code boundary (slotsStack is per
@@ -2877,6 +2884,13 @@ static void emitRecordTypeForVar(CompilerContext& ctx, CodeStream& cs,
     using ForceBehaviorKind = DefUseAnalysis::ForceBehaviorKind;
     auto uc = ctx.classifyUse(name);
     ForceBehaviorKind fbKind = uc.forceBehavior;
+    if (Ablation::config.forceOnly) {
+        // Record every type; keep only the statically known force kinds, which
+        // the ldvar patch below turns into a load without a force record.
+        uc.kind = UseKind::RecordAlways;
+        if (fbKind == ForceBehaviorKind::RecordOnce)
+            fbKind = ForceBehaviorKind::Always;
+    }
     // Slot allocated by this call (sentinel = no slot allocated). Filled in by
     // each branch below; used at the end to register the FB kind in one place.
     static constexpr int kNoAllocatedSlot = -1;
@@ -2994,6 +3008,10 @@ static void emitRecordTypeForVar(CompilerContext& ctx, CodeStream& cs,
             break;
         }
     }
+
+    // The skipped force states are not reconstructed here (see Ablation.h).
+    if (Ablation::config.forceOnly)
+        return;
 
     // Remember the FB decision on the allocated slot (if any) so the JIT can
     // reconstruct it later. Skipped for the implicit Always default.
@@ -3257,5 +3275,22 @@ bool Compiler::loopPeelingEnabled = true;
 // The ldvar-leaf optimization toggle (runtime). Defined here (single TU) rather
 // than in recordless.h, which is a macros-only header included broadly.
 bool Compiler::recordLess_Leaf_Enabled = true;
+
+static Ablation parseAblation() {
+    const char* env = getenv("RECORDLESS_ABLATION");
+    const std::string s = env ? env : "NOI";
+    if (s == "FFF")
+        // N and O stay on: the classes are what tells which force is known.
+        return {true, true, false, true};
+    auto valid = [&](size_t i, char on) { return s[i] == on || s[i] == '-'; };
+    if (s.size() != 3 || !valid(0, 'N') || !valid(1, 'O') || !valid(2, 'I')) {
+        std::cerr << "RECORDLESS_ABLATION: invalid value '" << s
+                  << "', expected FFF or [N-][O-][I-]\n";
+        exit(1);
+    }
+    return {s[0] == 'N', s[1] == 'O', s[2] == 'I', false};
+}
+
+const Ablation Ablation::config = parseAblation();
 
 } // namespace rir
