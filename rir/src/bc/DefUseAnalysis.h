@@ -3,6 +3,7 @@
 
 #include "R/Symbols.h"
 #include "R/r.h"
+#include "bc/Ablation.h"
 #include "runtime/TypeFeedback.h"
 
 #include <cstdint>
@@ -627,7 +628,7 @@ class DefUseAnalysis {
             vetoedInCondition = it != expected.end() && it->second > 0;
         }
 
-        if (!vetoedInCondition &&
+        if (Ablation::config.noRecord && !vetoedInCondition &&
             (optimizable || isForLoopVar(name) ||
              (isLocalOrParam(name) && findDominatingDef(name)))) {
             // useDefs dedup: a previously recorded use that dominates and
@@ -659,10 +660,15 @@ class DefUseAnalysis {
         // between dd and the use; a complex-assignment barrier shows up as
         // kNoSlot.
         const Def* dd = findDominatingDef(name);
-        if (dd && !vetoedInCondition && isLocalOrParam(name) &&
-            postDominates(*dd) && dd->feedbackSlot != kNoSlot)
+        if (Ablation::config.noRecord && dd && !vetoedInCondition &&
+            isLocalOrParam(name) && postDominates(*dd) &&
+            dd->feedbackSlot != kNoSlot)
             return {UseKind::NoRecord, dd->feedbackSlot,
                     ForceBehaviorKind::FBValue};
+
+        // Everything below is RecordOnce.
+        if (!Ablation::config.recordOnce)
+            return {UseKind::RecordAlways, kNoSlot, ForceBehaviorKind::Always};
 
         // Unique dominating def from an enclosing loop (doesn't post-dominate):
         // the value changes per enclosing-loop iteration.  RecordOnce is sound;
