@@ -412,6 +412,10 @@ bool Rir2Pir::compileBC(const BC& bc, Opcode* pos, Opcode* nextPos,
     case Opcode::record_type_inner_publish_:
     case Opcode::record_type_: {
         uint32_t idx = bc.immediate.i;
+        // RecordOnce packs the slot together with its bit index
+        if (bc.bc == Opcode::record_type_once_ ||
+            bc.bc == Opcode::record_type_leaf_publish_once_)
+            idx = RECORD_TYPE_ONCE_SLOT_IDX(idx);
         auto& feedback = typeFeedback->types(idx);
 
         if (auto i = Instruction::Cast(at(0))) {
